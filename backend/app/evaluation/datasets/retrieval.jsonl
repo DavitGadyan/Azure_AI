@@ -1,0 +1,10 @@
+{"id": "ret-leave-1", "user": "u-daniel", "question": "How many days of annual leave can I carry over?", "expected_documents": ["doc-leave-policy"], "must_contain": ["10"]}
+{"id": "ret-leave-2", "user": "u-amina", "question": "When does untaken carry-over leave lapse?", "expected_documents": ["doc-leave-policy"], "must_contain": ["31 March"]}
+{"id": "ret-proc-1", "user": "u-grace", "question": "How many quotations for a USD 12,000 purchase?", "expected_documents": ["doc-procurement-thresholds"], "must_contain": ["three"]}
+{"id": "ret-proc-2", "user": "u-grace", "question": "What happens above USD 50,000?", "expected_documents": ["doc-procurement-thresholds"], "must_contain": ["tender"]}
+{"id": "ret-travel-1", "user": "u-amina", "question": "How far in advance must international travel be approved?", "expected_documents": ["doc-travel-policy"], "must_contain": ["fourteen"]}
+{"id": "ret-travel-2", "user": "u-amina", "question": "What per diem applies when meals are provided?", "expected_documents": ["doc-travel-policy"], "must_contain": ["50 percent"]}
+{"id": "ret-vpn-1", "user": "u-amina", "question": "My MFA prompt keeps looping on the VPN", "expected_documents": ["doc-vpn-setup"], "must_contain": ["re-enrol"]}
+{"id": "ret-grant-1", "user": "u-amina", "question": "When are donor narrative reports due?", "expected_documents": ["doc-grant-reporting"], "must_contain": ["30 days"]}
+{"id": "ret-gov-1", "user": "u-peter", "question": "What does the AI policy say about writing to systems of record?", "expected_documents": ["doc-ai-governance"], "must_contain": ["human review"]}
+{"id": "ret-dp-1", "user": "u-amina", "question": "How quickly must a personal data breach be reported?", "expected_documents": ["doc-data-protection"], "must_contain": ["24 hours"]}

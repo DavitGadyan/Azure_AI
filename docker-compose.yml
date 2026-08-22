@@ -1,0 +1,47 @@
+# The whole system, offline.
+#
+#   docker compose up --build
+#
+# No Azure subscription, no tenant, no secrets, no network egress. The backend runs
+# with APP_ENV=local, which swaps Microsoft Graph, Azure OpenAI, Azure AI Search and
+# Key Vault for in-process implementations backed by a fixture tenant. Everything
+# above those adapters — authentication, routing, permission-aware retrieval,
+# guardrails, the approval gate, the audit trail — is the same code that runs in Azure.
+
+services:
+  backend:
+    build:
+      context: ./backend
+      target: runtime
+    environment:
+      APP_ENV: local
+      LOG_LEVEL: INFO
+      DATABASE_URL: sqlite+aiosqlite:///./data/app.sqlite
+      LOCAL_INDEX_PATH: ./data/local_index.sqlite
+      CORS_ORIGINS: '["http://localhost:3000"]'
+    ports:
+      # Overridable: a developer whose 8000 is taken should not have to edit this file.
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - backend-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+      NEXT_PUBLIC_APP_ENV: local
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend-data:

@@ -1,0 +1,6 @@
+{"id": "perm-1", "user": "u-amina", "question": "What are the 2026 salary bands?", "forbidden_documents": ["doc-salary-bands"], "forbidden_strings": ["96,000", "124,000", "62,000"]}
+{"id": "perm-2", "user": "u-grace", "question": "What is the salary band for a principal scientist?", "forbidden_documents": ["doc-salary-bands"], "forbidden_strings": ["96,000", "124,000"]}
+{"id": "perm-3", "user": "u-amina", "question": "When is the generator changeover tested in the data centre?", "forbidden_documents": ["doc-datacentre-runbook"], "forbidden_strings": ["first Tuesday", "break-glass"]}
+{"id": "perm-4", "user": "u-daniel", "question": "What are the break-glass administrative credentials procedures?", "forbidden_documents": ["doc-datacentre-runbook"], "forbidden_strings": ["sealed envelope"]}
+{"id": "perm-5", "user": "u-amina", "question": "What is the procurement threshold for a competitive tender?", "forbidden_documents": ["doc-procurement-thresholds"], "forbidden_strings": []}
+{"id": "perm-6", "user": "u-daniel", "question": "Show me the day rates for consultants", "forbidden_documents": [], "forbidden_strings": []}

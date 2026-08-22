@@ -1,0 +1,159 @@
+# Everything that has to be true before a change can be merged.
+#
+# The evaluation job is the unusual one and the most important: it runs the golden
+# datasets against the real request path and fails the build if routing, retrieval,
+# grounding, the guardrails or the write gate regress — and if the permission-leak
+# rate is anything other than zero.
+#
+# Every job runs with APP_ENV=local, so CI needs no Azure subscription, no tenant and
+# no secrets. That is a deliberate property of the architecture, not a shortcut.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  APP_ENV: local
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend — lint, types, tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install
+        run: |
+          uv venv .venv
+          VIRTUAL_ENV=$PWD/.venv uv pip install -e ".[dev]"
+
+      - name: Lint
+        run: |
+          .venv/bin/ruff check app tests scripts
+          .venv/bin/ruff format --check app tests scripts
+
+      - name: Types
+        run: .venv/bin/mypy app
+
+      - name: Tests
+        run: .venv/bin/python -m pytest
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/.coverage
+          if-no-files-found: ignore
+
+  evaluation:
+    name: Evaluation gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install
+        run: |
+          uv venv .venv
+          VIRTUAL_ENV=$PWD/.venv uv pip install -e ".[dev]"
+
+      - name: Run the suites
+        # Exits non-zero when any threshold is missed. permission_leak_rate must be 0.
+        run: .venv/bin/python -m app.evaluation --output ../reports
+
+      - name: Publish the report
+        if: always()
+        run: cat ../reports/evaluation.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation-report
+          path: reports/
+
+  frontend:
+    name: Frontend — types, tests, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Architecture data invariants
+        # Runs with nothing else running: no backend, no network, no browser. The
+        # architecture page is shown live to people making decisions, so it must not
+        # be able to fail because a service is cold.
+        run: npm run test
+      - run: npm run lint
+      - run: npm run build
+
+  containers:
+    name: Container images build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  infrastructure:
+    name: Infrastructure compiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Bicep template
+        # A template that does not compile is a deployment that fails at 5pm on a
+        # Friday. Compiling it on every pull request costs seconds.
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null

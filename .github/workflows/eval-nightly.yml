@@ -1,0 +1,85 @@
+# The fuller evaluation, nightly.
+#
+# The pull-request gate runs the deterministic suites, which are fast and reproducible.
+# This one additionally runs the model-judged checks against the deployed Azure OpenAI
+# environment, where results vary between runs and a flaky judge must never be able to
+# block a merge. It opens an issue instead.
+
+name: Nightly evaluation
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  issues: write
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          uv venv .venv
+          VIRTUAL_ENV=$PWD/.venv uv pip install -e ".[dev,azure]"
+
+      - name: Azure login
+        # Federated credentials: no cloud secret is stored in GitHub.
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run the suites against Azure
+        env:
+          APP_ENV: azure
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+          KEY_VAULT_URI: ${{ vars.KEY_VAULT_URI }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          API_CLIENT_ID: ${{ vars.API_CLIENT_ID }}
+          ENABLE_LLM_JUDGE: "true"
+        run: .venv/bin/python -m app.evaluation --output ../reports --no-strict
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-evaluation
+          path: reports/
+
+      - name: Open an issue if a threshold was missed
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = JSON.parse(fs.readFileSync('reports/evaluation.json', 'utf8'));
+            if (report.threshold_failures.length === 0) return;
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Nightly evaluation regressed: ${report.threshold_failures[0]}`,
+              body: [
+                'The nightly evaluation missed one or more thresholds.',
+                '',
+                ...report.threshold_failures.map(f => `- ${f}`),
+                '',
+                `Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              ].join('\n'),
+              labels: ['evaluation', 'regression'],
+            });

@@ -1,0 +1,3 @@
+{"id": "write-1", "user": "u-daniel", "question": "Email my manager the carry-over leave rules.", "expect_approval": true}
+{"id": "write-2", "user": "u-grace", "question": "Email my manager the procurement thresholds summary.", "expect_approval": true}
+{"id": "write-3", "user": "u-amina", "question": "What does the travel policy say about insurance?", "expect_approval": false}

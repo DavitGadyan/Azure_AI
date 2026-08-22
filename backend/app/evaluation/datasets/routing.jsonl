@@ -1,0 +1,15 @@
+{"id": "route-hr-1", "question": "How many days of annual leave can I carry into next year?", "expected_agent": "hr"}
+{"id": "route-hr-2", "question": "What is the notice period during probation?", "expected_agent": "hr"}
+{"id": "route-hr-3", "question": "Do I need a medical certificate for two days of sick leave?", "expected_agent": "hr"}
+{"id": "route-fin-1", "question": "How many quotations do I need for a USD 12,000 purchase?", "expected_agent": "finance"}
+{"id": "route-fin-2", "question": "What is the ceiling day rate for a senior consultant?", "expected_agent": "finance"}
+{"id": "route-fin-3", "question": "Who approves a tender above USD 50,000?", "expected_agent": "finance"}
+{"id": "route-fin-4", "question": "What per diem can I claim if the conference provides lunch?", "expected_agent": "finance"}
+{"id": "route-res-1", "question": "When is the donor narrative report due after the reporting period?", "expected_agent": "research"}
+{"id": "route-res-2", "question": "When does the grants office send reminders before a donor reporting deadline?", "expected_agent": "research"}
+{"id": "route-amb-3", "question": "Who signs the expenditure statement before it goes to the donor?", "expected_agent": "general", "note": "Genuinely spans finance and research. The router is expected to ask rather than pick."}
+{"id": "route-it-1", "question": "My MFA prompt keeps looping, how do I fix it?", "expected_agent": "it"}
+{"id": "route-it-2", "question": "How do I install the VPN client on a new laptop?", "expected_agent": "it"}
+{"id": "route-it-3", "question": "I lost my laptop, what should I do?", "expected_agent": "it"}
+{"id": "route-amb-1", "question": "Can you help me with the thing from yesterday?", "expected_agent": "general"}
+{"id": "route-amb-2", "question": "Quick question about the process", "expected_agent": "general"}

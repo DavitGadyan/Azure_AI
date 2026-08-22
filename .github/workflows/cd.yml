@@ -1,0 +1,127 @@
+# Deployment.
+#
+# Two properties worth stating, because both are Terms of Reference requirements:
+#
+# * no cloud credential is stored in GitHub. Authentication is a federated identity
+#   credential — GitHub presents an OIDC token, Entra ID trusts it for this repository
+#   and this environment only, and there is nothing to rotate or leak.
+# * the evaluation gate runs before the deploy, not after. A change that regresses the
+#   permission filter does not reach an environment and then get rolled back.
+
+name: CD
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: cd-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Evaluation gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          uv venv .venv
+          VIRTUAL_ENV=$PWD/.venv uv pip install -e ".[dev]"
+      - run: .venv/bin/python -m pytest
+      - run: .venv/bin/python -m app.evaluation --output ../reports
+
+  deploy:
+    name: Build and deploy
+    needs: gate
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Registry login
+        run: az acr login --name ${{ vars.ACR_NAME }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push the backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ${{ vars.ACR_NAME }}.azurecr.io/ilri-corporate-ai:${{ github.sha }}
+            ${{ vars.ACR_NAME }}.azurecr.io/ilri-corporate-ai:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: What-if before applying
+        # Infrastructure changes are shown in the log before they happen, so a
+        # surprising deletion is caught in review rather than in production.
+        run: |
+          az deployment group what-if \
+            --resource-group ${{ vars.RESOURCE_GROUP }} \
+            --template-file infra/main.bicep \
+            --parameters infra/main.parameters.json \
+            --parameters apiClientId=${{ vars.API_CLIENT_ID }} \
+                         containerImage=${{ vars.ACR_NAME }}.azurecr.io/ilri-corporate-ai:${{ github.sha }}
+
+      - name: Deploy
+        id: deploy
+        run: |
+          az deployment group create \
+            --resource-group ${{ vars.RESOURCE_GROUP }} \
+            --template-file infra/main.bicep \
+            --parameters infra/main.parameters.json \
+            --parameters apiClientId=${{ vars.API_CLIENT_ID }} \
+                         containerImage=${{ vars.ACR_NAME }}.azurecr.io/ilri-corporate-ai:${{ github.sha }} \
+            --query properties.outputs.apiUrl.value -o tsv | tee url.txt
+          echo "url=$(cat url.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Update the search index schema
+        working-directory: backend
+        env:
+          APP_ENV: azure
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          SEARCH_ENDPOINT: ${{ vars.SEARCH_ENDPOINT }}
+          KEY_VAULT_URI: ${{ vars.KEY_VAULT_URI }}
+        run: |
+          pip install -e ".[azure]"
+          python -m scripts.create_index
+
+      - name: Smoke test
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if curl -fsS "${{ steps.deploy.outputs.url }}/readyz" | grep -q '"status":"ready"'; then
+              echo "ready"; exit 0
+            fi
+            echo "not ready yet (attempt $attempt)"; sleep 10
+          done
+          echo "the new revision never became ready"; exit 1
